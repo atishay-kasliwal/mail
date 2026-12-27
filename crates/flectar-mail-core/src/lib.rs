@@ -1688,6 +1688,7 @@ pub struct Core {
     /// Remote files, sync cursors and durable transfer operations.
     pub files_db: Db,
     pub(crate) file_work_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) file_attention: Arc<files::dav_check::Attention>,
     pub bus: EventBus,
     paths: Arc<Paths>,
     tokens: TokenProvider,
@@ -2041,6 +2042,7 @@ impl Core {
             calendar_db,
             files_db,
             file_work_lock: Arc::new(tokio::sync::Mutex::new(())),
+            file_attention: Arc::default(),
             bus,
             paths: Arc::new(paths),
             tokens,
