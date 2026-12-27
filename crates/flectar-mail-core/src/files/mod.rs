@@ -2,6 +2,9 @@
 //! Remote credentials stay in the core and are bound to the configured origin.
 pub mod cache;
 pub mod dav;
+pub(crate) mod dav_check;
+#[cfg(test)]
+mod dav_check_tests;
 pub mod jmap;
 #[cfg(test)]
 mod jmap_tests;
@@ -377,17 +380,47 @@ impl Core {
         Ok(())
     }
 
+    async fn files_account(&self, account: i64) -> Result<AccountConfig> {
+        let configs = self.list_account_configs().await?;
+        let config = configs.into_iter().find(|a| a.id == account);
+        config.ok_or_else(|| err("Account was removed."))
+    }
+
+    /// Whom a WebDAV or JMAP storage of the account is asked as: the account
+    /// that signs in, its user name and its password.
+    async fn files_sign_in(
+        &self,
+        config: &AccountConfig,
+    ) -> Result<(AccountConfig, String, String)> {
+        if config.auth_kind != AuthKind::Password {
+            return Err(err(
+                "Connect storage using a Stalwart password or application-password account.",
+            ));
+        }
+        // A shared mailbox signs in as the account it was added from.
+        let (config, secret) =
+            crate::jmap::client::sign_in(&self.db, &self.credentials, config).await?;
+        let user = match config.username.is_empty() {
+            true => config.email.clone(),
+            false => config.username.clone(),
+        };
+        Ok((config, user, secret))
+    }
+
+    /// The account's WebDAV storage, to read its folders. Asks the server
+    /// nothing yet.
+    async fn webdav_to_read(&self, account: i64, endpoint: &str) -> Result<dav::DavClient> {
+        let config = self.files_account(account).await?;
+        let (_, user, secret) = self.files_sign_in(&config).await?;
+        dav::DavClient::unasked(Owner::Account(account), endpoint, &user, &secret)
+    }
+
     pub async fn connect_files(
         &self,
         account: i64,
         settings: &ConnectionSettings,
     ) -> Result<FileClient> {
-        let config = self
-            .list_account_configs()
-            .await?
-            .into_iter()
-            .find(|a| a.id == account)
-            .ok_or_else(|| err("Account was removed."))?;
+        let config = self.files_account(account).await?;
         if settings.onedrive {
             if !offers_onedrive(&config) {
                 return Err(err("Connect OneDrive using a Microsoft OAuth account."));
@@ -401,25 +434,13 @@ impl Core {
                 .await?,
             ));
         }
-        if config.auth_kind != AuthKind::Password {
-            return Err(err(
-                "Connect storage using a Stalwart password or application-password account.",
-            ));
-        }
-        // A shared mailbox signs in as the account it was added from.
-        let (config, secret) =
-            crate::jmap::client::sign_in(&self.db, &self.credentials, &config).await?;
-        let user = if config.username.is_empty() {
-            &config.email
-        } else {
-            &config.username
-        };
+        let (config, user, secret) = self.files_sign_in(&config).await?;
         if settings.webdav {
             Ok(FileClient::Dav(
                 dav::DavClient::connect_as(
                     Owner::Account(account),
                     &settings.endpoint,
-                    user,
+                    &user,
                     &secret,
                 )
                 .await?,
@@ -435,7 +456,7 @@ impl Core {
                 jmap::FileClient::connect_as(
                     Owner::Account(account),
                     &base,
-                    user,
+                    &user,
                     &secret,
                     config.jmap_account_id.as_deref(),
                 )

@@ -464,7 +464,7 @@ async fn folder_refresh_prunes_revoked_descendants_but_preserves_promoted_childr
             [space],
         )?;
         c.execute(
-            "INSERT INTO collections VALUES(?1,'folder',NULL,NULL,1,0)",
+            "INSERT INTO collections(space_id,parent_id,complete,synced_at) VALUES(?1,'folder',1,0)",
             [space],
         )?;
         Ok(())
