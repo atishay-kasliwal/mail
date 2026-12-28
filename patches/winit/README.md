@@ -274,6 +274,13 @@ phase of a swipe, also the parts of a step that compositors built on smithay sen
 in pixels. The first swipe on a touchpad after the wheel had no
 start, so Slint took it for steps of the wheel and the content didn't glide on.
 
+`0022-x11-keep-whether-a-window-is-minimized.patch` keeps the answer to whether a
+window is minimized until the window manager changes the window's state. winit
+asked the X server each time and waited for its answer, and Slint asks for every
+frame of an animation. The event that tells of a window that is back can come
+before the one that tells of its new state, so the window is drawn again when the
+answer changes.
+
 `Cargo.toml.orig` is kept unchanged for provenance. The standalone lockfile is
 omitted, and the application lockfiles resolve the patched crate.
 
@@ -325,6 +332,8 @@ type 하나. It has to read 하나한글.
 Patch 0014 stays until winit leaves out the keys AppKit keeps, patch 0015 until
 it sends a key whose command follows a commit, and patch 0016 until it ends a
 composition without marked text as well.
+
+Patch 0022 stays until winit keeps this answer itself.
 
 When none is left, remove the vendored crate, this directory, the three
 manifest patches, the root workspace exclusion, the `.gitignore` and
