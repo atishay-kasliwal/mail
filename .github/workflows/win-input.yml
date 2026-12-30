@@ -1,0 +1,45 @@
+name: Try with real input on Windows
+on:
+  push:
+    branches: [tmp/win-input]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Fetch the builds
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fsSL -o app.zip "https://github.com/flectar/mail/releases/download/v0.1.0-beta.2/flectar-mail-0.1.0-beta.2-windows-x64.zip"
+          Expand-Archive app.zip beta2; Remove-Item app.zip
+          $b = (Get-ChildItem beta2 -Recurse -Filter flectar-mail.exe | Select-Object -First 1).FullName
+          $list = @("beta2=$b", "beta2-b=$b")
+          if (Test-Path build-run.txt) {
+            gh run download (Get-Content build-run.txt).Trim() -R ${{ github.repository }} -n win-input-exe -D exe
+            if ($LASTEXITCODE -ne 0) { throw 'no build' }
+            Copy-Item (Split-Path $b) new -Recurse
+            Copy-Item exe/flectar-mail.exe new/flectar-mail.exe -Force
+            $n = (Resolve-Path new/flectar-mail.exe).Path
+            $list = @("beta2=$b", "new=$n", "beta2-b=$b", "new-b=$n")
+          }
+          $list | Set-Content builds.txt
+      - name: The try
+        shell: pwsh
+        run: python -I win-try.py out (Get-Content builds.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: win-input
+          path: out
+          retention-days: 5
