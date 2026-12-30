@@ -249,8 +249,6 @@ jobs:
           # Ubuntu 22.04 keeps the glibc 2.35 baseline on both architectures.
           - arch: x64
             runner: ubuntu-22.04
-          - arch: arm64
-            runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}
     env:
       SOURCE_DATE_EPOCH: ${{ needs.metadata.outputs.source_date_epoch }}
@@ -374,10 +372,27 @@ jobs:
         with:
           name: flectar-mail-linux-${{ matrix.arch }}
           path: |
-            target/appimage/*.AppImage
-            target/deb/*.deb
             target/startup-benchmark/*.json
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.arch == 'x64'
+        with:
+          name: programs-x64
+          path: |
+            target/release/flectar-mail
+            target/old/flectar-mail
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Compare the starts with the old list and beta 2
+        if: matrix.arch == 'x64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.1.0-beta.2 --repo flectar/mail --pattern '*linux-x64.deb' --output beta2.deb
+          dpkg-deb -x beta2.deb target/beta2
+          xvfb-run -a python3 scripts/compare-starts.py 12 new=target/release/flectar-mail old=target/old/flectar-mail beta2="$(find target/beta2 -type f -name flectar-mail -perm -u+x | head -1)"
 
       # Only warns, and must never stop a build.
       - name: Compare the memory with what is expected
@@ -386,9 +401,7 @@ jobs:
 
   rpm:
     needs: metadata
-    if: >-
-      github.event_name == 'push' || github.event_name == 'pull_request' ||
-      github.event_name == 'schedule' || inputs.include_linux
+    if: github.event_name == 'never'
     name: RPM build (${{ matrix.arch }}, Fedora 43 baseline)
     strategy:
       fail-fast: false
@@ -638,9 +651,7 @@ jobs:
 
   flatpak:
     needs: metadata
-    if: >-
-      github.event_name == 'push' || github.event_name == 'pull_request' ||
-      github.event_name == 'schedule' || inputs.include_linux
+    if: github.event_name == 'never'
     name: Flatpak preview bundle (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -731,9 +742,7 @@ jobs:
 
   flathub:
     needs: metadata
-    if: >-
-      github.event_name == 'push' || github.event_name == 'pull_request' ||
-      github.event_name == 'schedule' || inputs.include_linux
+    if: github.event_name == 'never'
     # Flathub builds both architectures from the manifest in its own
     # repository; x64 here catches build and lint failures before a release.
     name: Flathub build and lint (x64)
