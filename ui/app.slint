@@ -1961,7 +1961,7 @@ export component AppWindow inherits Window {
     // focus goes back to the control that opened them. Settings takes it where
     // that is gone. The question before a folder is deleted does so itself.
     private property <bool> shared-form-open: AccountImport.open || CompanyDirectory.account-id > 0 || TemplateForm.from-message
-        || WhatsNew.open || (root.folder-dialog-open && root.folder-dialog-mode != "delete");
+        || (root.folder-dialog-open && root.folder-dialog-mode != "delete");
     private property <int> forms-closed-over-settings: 0;
     changed shared-form-open => {
         if !root.shared-form-open {

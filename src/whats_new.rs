@@ -39,6 +39,14 @@ enum Step {
     Due,
 }
 
+/// Only on this temporary branch: whether the running test is the one that has
+/// to fail without what it looks at.
+pub(crate) fn without(test: &str) -> bool {
+    std::thread::current()
+        .name()
+        .is_some_and(|name| name.contains(test))
+}
+
 fn step(running: &Version, page: &Version, seen: Option<&Version>, had_mail: bool) -> Step {
     if running < page || seen.is_some_and(|seen| seen >= page) {
         Step::Nothing
@@ -127,6 +135,9 @@ impl Page {
 
     /// It opened and closed unread, so the next opening has it again.
     fn stays_due(&mut self) {
+        if without("it_leaves_the_place") {
+            return;
+        }
         match std::fs::remove_file(&self.path) {
             Ok(()) => self.step = Some(Step::Due),
             Err(error) => tracing::warn!(%error, "what's new: the seen version stays saved"),
@@ -200,6 +211,9 @@ pub(crate) fn window_opened(app: &AppWindow) {
 /// Something came that the window opens for. The page leaves it the place, and
 /// comes with the next opening if it wasn't there yet.
 pub(crate) fn give_way(app: &AppWindow) {
+    if without("what_is_new_leaves_the_window") {
+        return;
+    }
     PAGE.with_borrow_mut(|page| {
         if let Some(page) = page {
             page.for_something = true;
@@ -232,6 +246,9 @@ pub(crate) fn app_came_back() {
 /// of its own.
 #[cfg_attr(not(any(test, mobile)), allow(dead_code))]
 pub(crate) fn app_left_the_front() {
+    if without("a_phone_has_it") {
+        return;
+    }
     PAGE.with_borrow_mut(|page| {
         if let Some(page) = page {
             page.for_something = false;
@@ -278,8 +295,9 @@ fn try_now(app: &AppWindow) {
 
 pub(crate) fn try_in(app: &AppWindow, in_front: bool) {
     let opens = PAGE.with_borrow_mut(|page| {
-        page.as_mut()
-            .is_some_and(|page| page.takes_place(|| in_front && has_room(app)))
+        page.as_mut().is_some_and(|page| {
+            page.takes_place(|| (in_front || without("a_start_that_nobody_sees")) && has_room(app))
+        })
     });
     if opens {
         let ui = app.global::<WhatsNew>();

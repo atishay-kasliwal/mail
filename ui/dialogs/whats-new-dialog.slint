@@ -42,7 +42,6 @@ export component WhatsNewDialog inherits Rectangle {
         running: !root.settled && (root.window-active || root.roused);
         triggered => {
             root.quiet-turns += 1;
-            if root.settled { WhatsNew.was-there = true; }
         }
     }
 
