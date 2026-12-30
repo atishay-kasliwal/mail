@@ -11,6 +11,7 @@ use crate::reader_window_tests::{
 use crate::{QuickReply, ReaderWindows, reader_window};
 use flectar_mail_core::models::MessageFormat;
 use i_slint_core::{
+    accessibility::AccessibleStringProperty,
     input::{FocusReason, InternalKeyEvent, KeyEventType},
     items::TextInput,
     window::WindowInner,
@@ -1458,5 +1459,113 @@ fn the_page_has_its_place_back_once_a_message_closes() {
         around = item.parent_item(i_slint_core::item_tree::ParentItemTraversalMode::StopAtPopups);
     }
     assert!(around.is_some(), "the button has it again");
+    app.hide().unwrap();
+}
+
+/// Clicks what is called `label` in the message, or in a question over it. The page behind
+/// can have a button of the same name, and so does the bar of a minimized message.
+fn click_in_message(window: &slint::Window, label: &str) {
+    let found = RefCell::new(None);
+    let height = window.size().height as f32 / window.scale_factor();
+    find_item(window, |item| {
+        let name = item.accessible_string_property(AccessibleStringProperty::Label);
+        let named = name.is_some_and(|name| name.split(" · ").next() == Some(label));
+        if named && item.is_visible() {
+            let middle = item.map_to_window(item.geometry().center());
+            if middle.y < height {
+                found.replace(Some(slint::LogicalPosition::new(middle.x, middle.y)));
+            }
+        }
+        false
+    });
+    let position = found
+        .into_inner()
+        .unwrap_or_else(|| panic!("no {label} button"));
+    let button = slint::platform::PointerEventButton::Left;
+    for event in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        window.dispatch_event(event);
+    }
+    slint::platform::update_timers_and_animations();
+}
+
+/// The button that was clicked lives on until the click is over, and doesn't count as
+/// something on the page that has the focus.
+#[test]
+fn the_page_has_its_place_back_once_a_click_closes_a_message() {
+    let reading = reading();
+    let app = &reading.inbox.app;
+    crate::form_focus::connect(app);
+    on_screen(app);
+    let window = app.window();
+    let focused = || {
+        WindowInner::from_pub(window)
+            .focus_item
+            .borrow()
+            .upgrade()
+            .expect("something has the focus")
+    };
+    let notice = app.global::<Notice>();
+    notice.set_keys_back(notice.get_keys_back() + 1);
+    settle(window);
+    let list = focused();
+    press_key(window, Key::F6);
+    settle(window);
+    let reader = focused();
+    assert!(reader != list, "the open message has the focus");
+    for own_window in [false, true] {
+        app.set_compose_in_window(own_window);
+        for (written, clicks) in [
+            (true, &["Send"][..]),
+            (true, &["Discard", "Discard"]),
+            (false, &["Discard"]),
+            (true, &["Close", "Discard"]),
+            (false, &["Close"]),
+        ] {
+            let at = format!("{clicks:?}, written {written}, own window {own_window}");
+            // The key comes to the page, so it has the keyboard.
+            let control: slint::SharedString = Key::Control.into();
+            window.dispatch_event(WindowEvent::KeyPressed {
+                text: control.clone(),
+            });
+            press_key(window, "n");
+            window.dispatch_event(WindowEvent::KeyReleased { text: control });
+            let session = reading.session();
+            assert_eq!(session.is_in_app(), !own_window, "{at}");
+            {
+                let host = session.host().unwrap();
+                if own_window {
+                    host.window().set_size(slint::PhysicalSize::new(900, 700));
+                }
+                if written {
+                    host.ui().set_to("ben@example.test".into());
+                    host.ui().set_subject("Plan".into());
+                }
+                settle(host.window());
+                if !own_window {
+                    assert!(focused() != reader, "{at}: the message has the keyboard");
+                }
+                for label in clicks {
+                    if own_window && *label == "Close" {
+                        // Its X is the system's.
+                        host.window().dispatch_event(WindowEvent::CloseRequested);
+                    } else {
+                        click_in_message(host.window(), label);
+                    }
+                    if !session.disposed.get() {
+                        settle(host.window());
+                    }
+                }
+            }
+            assert!(session.disposed.get(), "{at}: the message is closed");
+            drop(session);
+            reading.until(|| reading.sessions().is_empty());
+            settle(window);
+            assert!(focused() == reader, "{at}: the page has the keyboard again");
+        }
+    }
     app.hide().unwrap();
 }
