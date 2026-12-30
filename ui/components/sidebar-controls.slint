@@ -15,6 +15,13 @@ import { PopupMenu, PopupMenuSpace } from "popup-menu.slint";
 import { SidebarCount } from "../look-parts.slint";
 import { Icons } from "../look.slint";
 
+// The row that was clicked last in this window, or "" once an arrow or a
+// heading was. Clicks count as a double click by their time and place, and the
+// rows can move in between.
+global SidebarClicks {
+    in-out property <string> row;
+}
+
 component SidebarIcon {
     in property <image> icon;
     in property <color> color;
@@ -43,12 +50,15 @@ component SidebarIcon {
 component SidebarRowHit inherits TouchArea {
     in property <bool> menu-enabled;
     callback activated();
+    // The second click of a double click, after its own `activated`.
+    callback activated-twice();
     callback open-menu(Point);
     // A finger is on the row. It scrolls the sidebar or holds the row for its
     // menu, and drags nothing.
     out property <bool> from-finger: false;
     private property <bool> holding: false;
     private property <bool> held: false;
+    private property <bool> tapped: false;
     private property <length> hold-x;
     private property <length> hold-y;
 
@@ -74,11 +84,11 @@ component SidebarRowHit inherits TouchArea {
     }
     clicked => {
         // The finger that opened the menu lifts here; it was not a tap.
-        if !self.held {
-            root.activated();
-        }
+        self.tapped = !self.held;
         self.held = false;
+        if self.tapped { root.activated(); }
     }
+    double-clicked => { if self.tapped { root.activated-twice(); } }
 
     Timer {
         interval: 500ms;
@@ -201,6 +211,12 @@ export component SidebarItem inherits SidebarRowSurface {
     in property <int> label-id: -1;
     in property <bool> has-children: false;
     in property <bool> expanded: true;
+    // A double click opens or closes a row with others in it, as its arrow
+    // does.
+    in property <bool> double-click-toggles: false;
+    // Names the row among all in the sidebar.
+    private property <string> click-key: root.folder-id + "\n" + root.label-id + "\n" + root.scope;
+    private property <bool> clicked-again: false;
     in property <bool> label-tree-node: false;
     in property <bool> folder-menu-enabled: false;
     in property <bool> can-create-child: false;
@@ -492,7 +508,19 @@ export component SidebarItem inherits SidebarRowSurface {
             accessible-expandable: root.disclosure || root.has-children;
             accessible-expanded: root.disclosure ? root.disclosure-open : root.expanded;
             accessible-action-default => { root.clicked(root.scope); }
-            activated => { root.clicked(root.scope); }
+            activated => {
+                // What the click does can already give this row's place to
+                // another one.
+                let key = root.click-key;
+                root.clicked-again = SidebarClicks.row == key;
+                root.clicked(root.scope);
+                SidebarClicks.row = key;
+            }
+            activated-twice => {
+                if root.double-click-toggles && root.has-children && root.clicked-again && SidebarClicks.row == root.click-key {
+                    root.toggled(root.folder-id, !root.expanded);
+                }
+            }
             open-menu(position) => { row-menu.open-at(self.absolute-position.x + position.x, self.absolute-position.y + position.y, false); }
             mouse-cursor: ControlMetrics.press-cursor;
         }
@@ -513,7 +541,10 @@ export component SidebarItem inherits SidebarRowSurface {
         accessible-action-default => {
             root.toggled(root.folder-id, !root.expanded);
         }
-        clicked => { root.toggled(root.folder-id, !root.expanded); }
+        clicked => {
+            SidebarClicks.row = "";
+            root.toggled(root.folder-id, !root.expanded);
+        }
         mouse-cursor: ControlMetrics.press-cursor;
     }
 
@@ -735,6 +766,7 @@ export component SidebarSectionHeader inherits SidebarRowSurface {
                 root.toggled(!root.open);
             }
             activated => {
+                SidebarClicks.row = "";
                 root.toggled(!root.open);
             }
             open-menu(position) => { heading-menu.open-at(self.absolute-position.x + position.x, self.absolute-position.y + position.y, false); }
