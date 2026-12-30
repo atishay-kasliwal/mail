@@ -520,6 +520,12 @@ codegen-units = 1
 panic = "unwind"
 strip = "symbols"
 
+# The interface is a third of the program's code, but only about a twentieth of
+# what runs when somebody opens mail or scrolls. Generic code of Slint that the
+# interface uses is built this way too.
+[profile.release.package.flectar-mail-ui]
+opt-level = "s"
+
 # Debug info as Cargo's build performance guide recommends. Full DWARF for
 # this renderer and protocol dependency graph takes many GiB and makes every
 # test binary expensive to link. Workspace crates except the interface's keep

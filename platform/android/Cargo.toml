@@ -40,6 +40,10 @@ codegen-units = 1
 panic = "unwind"
 strip = "symbols"
 
+# As in the root workspace, the interface is built for size.
+[profile.release.package.flectar-mail-ui]
+opt-level = "s"
+
 [package]
 name = "flectar-mail-android"
 version = "0.1.0"
