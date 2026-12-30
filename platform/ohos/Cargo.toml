@@ -23,6 +23,10 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "unstable-wgpu-30",
 ] }
 
+# As in the root workspace, the interface is built for size.
+[profile.release.package.flectar-mail-ui]
+opt-level = "s"
+
 # AppGallery's package is built like the releases of the other platforms. A
 # build on a device keeps Cargo's quicker defaults.
 [profile.store]
