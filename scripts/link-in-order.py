@@ -189,4 +189,9 @@ if __name__ == "__main__":
                 sys.exit("link-in-order: --list LAUNCH... -- LATER..., all recorded with --demangle=no")
         print("\n".join(dict.fromkeys([START, *launch, END, *later])))
     else:
-        sys.exit(link(sys.argv[1:]))
+        # The list of now, then the same program with the one before it.
+        status = link(sys.argv[1:])
+        if (Path(__file__).parent / "link_again.py").exists():
+            import link_again
+            link_again.old(globals(), sys.argv[1:], status)
+        sys.exit(status)
